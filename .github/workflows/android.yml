@@ -1,0 +1,101 @@
+name: Build FArchiveZ 5.1.1
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android.yml'
+      - 'FArchiveZ-5.1.1-source.zip'
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: '17'
+  GRADLE_VERSION: '8.9'
+  ANDROID_BUILD_TOOLS: '35.0.0'
+
+jobs:
+  build-and-install-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;${ANDROID_BUILD_TOOLS}" "emulator" "system-images;android-35;google_apis;x86_64"
+          yes | sdkmanager --licenses >/dev/null || true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Extract source package
+        shell: bash
+        run: |
+          unzip -q -o FArchiveZ-5.1.1-source.zip -d .
+          test -f UnverumMobile/settings.gradle.kts
+          test -f UnverumMobile/app/build.gradle.kts
+
+      - name: Build APK
+        run: gradle -p UnverumMobile clean assembleDebug --no-daemon
+
+      - name: Verify APK structure, alignment and signature
+        shell: bash
+        run: |
+          APK="UnverumMobile/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
+          "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/aapt" dump badging "$APK" | head -n 20
+          unzip -t "$APK" | tail -n 2
+          "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/zipalign" -c -v 4 "$APK"
+          "$ANDROID_HOME/build-tools/${ANDROID_BUILD_TOOLS}/apksigner" verify --verbose --print-certs "$APK"
+
+      - name: Create Android emulator
+        shell: bash
+        run: |
+          echo "no" | avdmanager create avd -n farchivez-test -k "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          emulator -avd farchivez-test -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > /tmp/farchivez-emulator.log 2>&1 &
+          adb wait-for-device
+          for i in $(seq 1 60); do
+            BOOTED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+            if [ "$BOOTED" = "1" ]; then break; fi
+            sleep 5
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell input keyevent 82 || true
+
+      - name: Test APK installation on Android emulator
+        run: |
+          APK="UnverumMobile/app/build/outputs/apk/debug/app-debug.apk"
+          adb install "$APK"
+          adb shell pm path com.kdu.unverummobile
+          adb shell monkey -p com.kdu.unverummobile 1
+
+      - name: Prepare APK and checksum
+        run: |
+          cp UnverumMobile/app/build/outputs/apk/debug/app-debug.apk FArchiveZ-5.1.1.apk
+          sha256sum FArchiveZ-5.1.1.apk
+          zip -j FArchiveZ-v5.1.1-APK.zip FArchiveZ-5.1.1.apk
+
+      - name: Upload APK and ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: FArchiveZ-v5.1.1-verified-APK
+          path: |
+            FArchiveZ-5.1.1.apk
+            FArchiveZ-v5.1.1-APK.zip
+          if-no-files-found: error
+          retention-days: 14
