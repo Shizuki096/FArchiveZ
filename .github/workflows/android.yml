@@ -95,15 +95,17 @@ jobs:
               '    }',
               '',
               '    private fun responseDownloadName(disposition: String?, responseUrl: URL): String? {',
-              '        val parts = disposition.orEmpty().split(\';\').map { it.trim() }',
-              '        val extended = parts.firstOrNull { it.startsWith("filename*=", true) }?.substringAfter(\'=\')?.trim()?.removeSurrounding("\\\"")?.substringAfter("UTF-8\\'\\'")?.let { Uri.decode(it) }',
-              '        val regular = parts.firstOrNull { it.startsWith("filename=", true) }?.substringAfter(\'=\')?.trim()?.removeSurrounding("\\\"")',
-              '        val candidate = extended ?: regular ?: Uri.decode(responseUrl.path.substringAfterLast(\'/\'))',
+              '        val parts = disposition.orEmpty().split(";").map { it.trim() }',
+              '        val raw = parts.firstOrNull { it.startsWith("filename=", true) }?.substringAfter("=")?.trim().orEmpty()',
+              '        val headerName = raw.removePrefix("\\\\"").removeSuffix("\\\\"")',
+              '        val candidate = headerName.takeIf { it.isNotBlank() } ?: Uri.decode(responseUrl.path.substringAfterLast("/"))',
               '        return candidate.takeIf { name -> listOf(".zip", ".rar", ".7z").any { name.endsWith(it, true) } }',
               '    }',
               '',
               marker
           ]
+          assert marker in s, "uniqueName marker not found"
+          s = s.replace(marker, "\n".join(helper), 1)
           assert marker in s, "uniqueName marker not found"
           s = s.replace(marker, "\\n".join(helper), 1)
           p.write_text(s)
