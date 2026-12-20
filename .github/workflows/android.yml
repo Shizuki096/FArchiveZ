@@ -97,7 +97,7 @@ jobs:
               '    private fun responseDownloadName(disposition: String?, responseUrl: URL): String? {',
               '        val parts = disposition.orEmpty().split(";").map { it.trim() }',
               '        val raw = parts.firstOrNull { it.startsWith("filename=", true) }?.substringAfter("=")?.trim().orEmpty()',
-              '        val headerName = raw.removePrefix("\\\\"").removeSuffix("\\\\"")',
+              '        val headerName = raw.trim().trim(34.toChar())',
               '        val candidate = headerName.takeIf { it.isNotBlank() } ?: Uri.decode(responseUrl.path.substringAfterLast("/"))',
               '        return candidate.takeIf { name -> listOf(".zip", ".rar", ".7z").any { name.endsWith(it, true) } }',
               '    }',
