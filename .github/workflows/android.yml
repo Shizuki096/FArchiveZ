@@ -138,6 +138,16 @@ jobs:
           grep -q 'versionName = "5.8.7"' UnverumMobile/app/build.gradle.kts
           grep -q 'val relativeBase' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
 
+      - name: Export patched Kotlin sources for diagnosis
+        uses: actions/upload-artifact@v6
+        with:
+          name: FArchiveZ-5.8.7-source-diagnostic
+          path: |
+            UnverumMobile/app/src/main/java/**/*.kt
+            UnverumMobile/app/build.gradle.kts
+          if-no-files-found: error
+          compression-level: 0
+
       - name: Build debug APK
         run: gradle -p UnverumMobile clean assembleDebug --no-daemon
 
