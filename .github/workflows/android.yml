@@ -1,4 +1,4 @@
-name: Build FArchiveZ 5.8.4 APK
+name: Build FArchiveZ 5.8.5 APK
 
 on:
   workflow_dispatch:
@@ -6,13 +6,14 @@ on:
     paths:
       - 'FArchiveZ-5.8.3-source.zip'
       - '.github/patches/FArchiveZ-5.8.4-fix.patch.gz.b64'
+      - '.github/patches/FArchiveZ-5.8.5-fix.patch.gz.b64'
       - '.github/workflows/android.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: farchivez-5-8-4-${{ github.ref }}
+  group: farchivez-5-8-5-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -51,13 +52,16 @@ jobs:
           set -euo pipefail
           test -s FArchiveZ-5.8.3-source.zip
           test -s .github/patches/FArchiveZ-5.8.4-fix.patch.gz.b64
+          test -s .github/patches/FArchiveZ-5.8.5-fix.patch.gz.b64
           unzip -t FArchiveZ-5.8.3-source.zip | tail -n 2
           unzip -q -o FArchiveZ-5.8.3-source.zip -d .
           base64 -d .github/patches/FArchiveZ-5.8.4-fix.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.8.4-fix.patch
           patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.8.4-fix.patch
+          base64 -d .github/patches/FArchiveZ-5.8.5-fix.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.8.5-fix.patch
+          patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.8.5-fix.patch
           test -f UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
-          grep -q 'versionCode = 46' UnverumMobile/app/build.gradle.kts
-          grep -q 'versionName = "5.8.4"' UnverumMobile/app/build.gradle.kts
+          grep -q 'versionCode = 47' UnverumMobile/app/build.gradle.kts
+          grep -q 'versionName = "5.8.5"' UnverumMobile/app/build.gradle.kts
 
       - name: Build debug APK
         run: gradle -p UnverumMobile clean assembleDebug --no-daemon
@@ -73,12 +77,12 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           unzip -t "$APK" | tail -n 2
           mkdir -p release
-          cp "$APK" release/FArchiveZ-5.8.4.apk
+          cp "$APK" release/FArchiveZ-5.8.5.apk
 
       - name: Upload APK only
         uses: actions/upload-artifact@v6
         with:
-          name: FArchiveZ-5.8.4-APK
-          path: release/FArchiveZ-5.8.4.apk
+          name: FArchiveZ-5.8.5-APK
+          path: release/FArchiveZ-5.8.5.apk
           if-no-files-found: error
           compression-level: 0
