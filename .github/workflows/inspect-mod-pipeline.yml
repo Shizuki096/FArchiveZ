@@ -32,5 +32,7 @@ jobs:
           grep -nEi 'ZipInputStream|ZipEntry|RarArchive|SevenZip|\.pak|\.sig|renameTo|copyTo|extract|archive|installMod|mod_P|createTempFile|listFiles|download' "$FILE" | head -n 240 || true
           echo '=== ALL SOURCE MATCHES ==='
           grep -RniE 'ZipInputStream|ZipEntry|\.pak|\.sig|renameTo|copyTo|mod_P|createTempFile' UnverumMobile/app/src/main/java --include='*.kt' | head -n 300 || true
+          echo '=== EXTRACT AND INSTALL FUNCTIONS ==='
+          sed -n '2425,2635p' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
           echo '=== SOURCE FILES ==='
           find UnverumMobile/app/src/main/java -type f -name '*.kt' -print
