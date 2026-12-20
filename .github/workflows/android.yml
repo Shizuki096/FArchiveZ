@@ -63,18 +63,30 @@ jobs:
           grep -q 'versionCode = 47' UnverumMobile/app/build.gradle.kts
           grep -q 'versionName = "5.8.5"' UnverumMobile/app/build.gradle.kts
 
-      - name: Inspect download and archive naming pipeline
+      - name: Dump download and archive naming source
         shell: bash
         run: |
           set -euo pipefail
-          echo "=== RemoteFile declarations ==="
-          grep -R -n -E 'data class RemoteFile|class RemoteFile|RemoteFile\(' UnverumMobile/app/src/main/java || true
-          echo "=== Download service files ==="
-          find UnverumMobile/app/src/main/java -type f -iname '*DownloadService*' -print
-          echo "=== Download naming references ==="
-          grep -R -n -E 'createFile|displayName|fileName|filename|Content-Disposition|content-disposition|outputName|renameTo' UnverumMobile/app/src/main/java/com/kdu/unverummobile | head -n 240 || true
-          echo "=== Archive extraction and staging ==="
-          grep -n -E 'safeOutput|registerExtracted|Unrar5j|normalizedBase|installStaged|StagedMod' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          SRC=UnverumMobile/app/src/main/java/com/kdu/unverummobile
+          echo "=== DOWNLOAD SERVICE ==="
+          sed -n '1,260p' "$SRC/ModDownloadService.kt"
+          echo "=== DISPLAY NAME ==="
+          sed -n '350,410p' "$SRC/MainActivity.kt"
+          echo "=== ARCHIVE PICKER ==="
+          sed -n '680,780p' "$SRC/MainActivity.kt"
+          echo "=== REMOTE PROVIDERS ==="
+          sed -n '1950,2140p' "$SRC/MainActivity.kt"
+          echo "=== ARCHIVE FUNCTION LOCATIONS ==="
+          grep -n -E 'fun (inspectArchives|installStaged|safeOutput|registerExtracted)|normalizedBase|Unrar5j' "$SRC/MainActivity.kt"
+          echo "=== ARCHIVE FUNCTIONS ==="
+          for fn in inspectArchives installStaged safeOutput registerExtracted; do
+            line=$(grep -n -m1 -E "fun ${fn}\\b" "$SRC/MainActivity.kt" | cut -d: -f1 || true)
+            if [ -n "$line" ]; then
+              start=$((line > 35 ? line - 35 : 1))
+              end=$((line + 220))
+              sed -n "${start},${end}p" "$SRC/MainActivity.kt"
+            fi
+          done
 
       - name: Build debug APK
         run: gradle -p UnverumMobile clean assembleDebug --no-daemon
