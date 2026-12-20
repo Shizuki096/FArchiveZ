@@ -123,6 +123,7 @@ jobs:
     }
 
     private fun uniqueName(folder: DocumentFile, name: String): String {
+          '''
           assert old in s, "uniqueName insertion point not found"
           s = s.replace(old, new, 1)
           p.write_text(s)
