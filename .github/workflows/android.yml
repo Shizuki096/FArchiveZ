@@ -90,7 +90,7 @@ jobs:
           helper = [
               '    private fun sanitizeDownloadName(value: String, fallback: String): String {',
               "        val leaf = value.replace('\\\\', '/').substringAfterLast('/')",
-              "        val cleaned = leaf.filterNot { Character.isISOControl(it) || it in charArrayOf('<', '>', '"', ':', '|', '?', '*') }.trim().trim('.')",
+              "        val cleaned = leaf.filterNot { Character.isISOControl(it) || it in charArrayOf('<', '>', ':', '|', '?', '*') }.trim().trim('.')",
               '        return cleaned.ifBlank { fallback }',
               '    }',
               '',
