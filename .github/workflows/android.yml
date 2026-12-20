@@ -1,22 +1,24 @@
-name: Build FArchiveZ 5.8.3 APK
+name: Build FArchiveZ 5.8.4 APK
 
 on:
   workflow_dispatch:
   push:
     paths:
       - 'FArchiveZ-5.8.3-source.zip'
+      - '.github/patches/FArchiveZ-5.8.4-fix.patch.gz.b64'
       - '.github/workflows/android.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: farchivez-5-8-3-${{ github.ref }}
+  group: farchivez-5-8-4-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -34,40 +36,49 @@ jobs:
           packages: platform-tools
 
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          yes | sdkmanager --licenses >/dev/null || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '8.9'
 
-      - name: Extract source
+      - name: Extract and patch source
+        shell: bash
         run: |
+          set -euo pipefail
           test -s FArchiveZ-5.8.3-source.zip
-          unzip -q FArchiveZ-5.8.3-source.zip -d .
-          test -f UnverumMobile/app/build.gradle.kts
-
-      - name: Verify version
-        run: |
-          grep -q 'versionCode = 45' UnverumMobile/app/build.gradle.kts
-          grep -q 'versionName = "5.8.3"' UnverumMobile/app/build.gradle.kts
+          test -s .github/patches/FArchiveZ-5.8.4-fix.patch.gz.b64
+          unzip -t FArchiveZ-5.8.3-source.zip | tail -n 2
+          unzip -q -o FArchiveZ-5.8.3-source.zip -d .
+          base64 -d .github/patches/FArchiveZ-5.8.4-fix.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.8.4-fix.patch
+          patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.8.4-fix.patch
+          test -f UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          grep -q 'versionCode = 46' UnverumMobile/app/build.gradle.kts
+          grep -q 'versionName = "5.8.4"' UnverumMobile/app/build.gradle.kts
 
       - name: Build debug APK
         run: gradle -p UnverumMobile clean assembleDebug --no-daemon
 
       - name: Verify APK
+        shell: bash
         run: |
+          set -euo pipefail
           APK="UnverumMobile/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "package: name='com.kdu.unverummobile'"
-          unzip -t "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          unzip -t "$APK" | tail -n 2
           mkdir -p release
-          cp "$APK" release/FArchiveZ-5.8.3.apk
+          cp "$APK" release/FArchiveZ-5.8.4.apk
 
       - name: Upload APK only
         uses: actions/upload-artifact@v6
         with:
-          name: FArchiveZ-5.8.3-APK
-          path: release/FArchiveZ-5.8.3.apk
+          name: FArchiveZ-5.8.4-APK
+          path: release/FArchiveZ-5.8.4.apk
           if-no-files-found: error
           compression-level: 0
