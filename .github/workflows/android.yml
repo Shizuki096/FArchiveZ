@@ -63,6 +63,19 @@ jobs:
           grep -q 'versionCode = 47' UnverumMobile/app/build.gradle.kts
           grep -q 'versionName = "5.8.5"' UnverumMobile/app/build.gradle.kts
 
+      - name: Inspect download and archive naming pipeline
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "=== RemoteFile declarations ==="
+          grep -R -n -E 'data class RemoteFile|class RemoteFile|RemoteFile\(' UnverumMobile/app/src/main/java || true
+          echo "=== Download service files ==="
+          find UnverumMobile/app/src/main/java -type f -iname '*DownloadService*' -print
+          echo "=== Download naming references ==="
+          grep -R -n -E 'createFile|displayName|fileName|filename|Content-Disposition|content-disposition|outputName|renameTo' UnverumMobile/app/src/main/java/com/kdu/unverummobile | head -n 240 || true
+          echo "=== Archive extraction and staging ==="
+          grep -n -E 'safeOutput|registerExtracted|Unrar5j|normalizedBase|installStaged|StagedMod' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+
       - name: Build debug APK
         run: gradle -p UnverumMobile clean assembleDebug --no-daemon
 
