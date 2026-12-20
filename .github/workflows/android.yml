@@ -1,4 +1,4 @@
-name: Build FArchiveZ 5.8.5 APK
+name: Build FArchiveZ 5.8.6 APK
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: farchivez-5-8-5-${{ github.ref }}
+  group: farchivez-5-8-6-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -60,34 +60,82 @@ jobs:
           base64 -d .github/patches/FArchiveZ-5.8.5-fix.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.8.5-fix.patch
           patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.8.5-fix.patch
           test -f UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
-          grep -q 'versionCode = 47' UnverumMobile/app/build.gradle.kts
-          grep -q 'versionName = "5.8.5"' UnverumMobile/app/build.gradle.kts
+          grep -q 'versionCode = 48' UnverumMobile/app/build.gradle.kts
+          grep -q 'versionName = "5.8.6"' UnverumMobile/app/build.gradle.kts
 
-      - name: Dump download and archive naming source
+      - name: Apply download filename preservation fix
         shell: bash
         run: |
           set -euo pipefail
-          SRC=UnverumMobile/app/src/main/java/com/kdu/unverummobile
-          echo "=== DOWNLOAD SERVICE ==="
-          sed -n '1,260p' "$SRC/ModDownloadService.kt"
-          echo "=== DISPLAY NAME ==="
-          sed -n '350,410p' "$SRC/MainActivity.kt"
-          echo "=== ARCHIVE PICKER ==="
-          sed -n '680,780p' "$SRC/MainActivity.kt"
-          echo "=== REMOTE PROVIDERS ==="
-          sed -n '1950,2140p' "$SRC/MainActivity.kt"
-          echo "=== ARCHIVE FUNCTION LOCATIONS ==="
-          grep -n -E 'fun (inspectArchives|installStaged|safeOutput|registerExtracted)|normalizedBase|Unrar5j' "$SRC/MainActivity.kt"
-          echo "=== ARCHIVE FUNCTIONS ==="
-          for fn in inspectArchives installStaged safeOutput registerExtracted; do
-            line=$(grep -n -m1 -E "fun ${fn}\\b" "$SRC/MainActivity.kt" | cut -d: -f1 || true)
-            if [ -n "$line" ]; then
-              start=$((line > 35 ? line - 35 : 1))
-              end=$((line + 220))
-              sed -n "${start},${end}p" "$SRC/MainActivity.kt"
-            fi
-          done
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("UnverumMobile/app/src/main/java/com/kdu/unverummobile/ModDownloadService.kt")
+          s = p.read_text()
+          old = '''                    val safeName = originalName.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifBlank { "download_${index + 1}.zip" }
+                    val url = item.optString("url").ifBlank { "https://gamebanana.com/dl/${item.optString("id")}" }'''
+          new = '''                    val safeName = sanitizeDownloadName(originalName, "download_${index + 1}.zip")
+                    var resolvedName = safeName
+                    val url = item.optString("url").ifBlank { "https://gamebanana.com/dl/${item.optString("id")}" }'''
+          assert old in s, "download name block not found"
+          s = s.replace(old, new, 1)
+          old = '''                    val finalName = uniqueName(folder, safeName)
+                    var attempt = 0'''
+          new = '''                    var attempt = 0'''
+          assert old in s, "early finalName block not found"
+          s = s.replace(old, new, 1)
+          old = '''                            connection.connect()
+                            val response = connection.responseCode'''
+          new = '''                            connection.connect()
+                            responseDownloadName(connection.getHeaderField("Content-Disposition"), connection.url)?.let { serverName ->
+                                resolvedName = sanitizeDownloadName(serverName, resolvedName)
+                            }
+                            val response = connection.responseCode'''
+          assert old in s, "connection response block not found"
+          s = s.replace(old, new, 1)
+          old = '''                            if (total > 0L && partial.length() != total) throw IOException("Download incompleto: ${partial.length()} de $total bytes.")
+                            if (!partial.renameTo(finalName)) throw IOException("Download concluído, mas não foi possível renomear $safeName")'''
+          new = '''                            if (total > 0L && partial.length() != total) throw IOException("Download incompleto: ${partial.length()} de $total bytes.")
+                            val finalName = uniqueName(folder, resolvedName)
+                            if (!partial.renameTo(finalName)) throw IOException("Download concluído, mas não foi possível renomear $resolvedName")'''
+          assert old in s, "download finalization block not found"
+          s = s.replace(old, new, 1)
+          old = '''    private fun uniqueName(folder: DocumentFile, name: String): String {'''
+          new = '''    private fun sanitizeDownloadName(value: String, fallback: String): String {
+        val leaf = value.replace('\\\\', '/').substringAfterLast('/')
+        val cleaned = leaf.filterNot { Character.isISOControl(it) }
+            .replace(Regex("[<>:\\"|?*]"), "_")
+            .trim().trim('.')
+        return cleaned.ifBlank { fallback }
+    }
 
+    private fun responseDownloadName(disposition: String?, responseUrl: URL): String? {
+        val header = disposition.orEmpty()
+        val extended = Regex("""filename\\*\\s*=\\s*(?:UTF-8'')?([^;]+)""", RegexOption.IGNORE_CASE)
+            .find(header)?.groupValues?.get(1)?.trim()?.trim('"', '\\'')
+        val regular = Regex("""filename\\s*=\\s*"?([^";]+)"?""", RegexOption.IGNORE_CASE)
+            .find(header)?.groupValues?.get(1)?.trim()
+        val fromHeader = extended?.let { Uri.decode(it) } ?: regular
+        val candidate = fromHeader?.takeIf { it.isNotBlank() }
+            ?: Uri.decode(responseUrl.path.substringAfterLast('/'))
+        return candidate.takeIf { name ->
+            listOf(".zip", ".rar", ".7z").any { name.endsWith(it, true) }
+        }
+    }
+
+    private fun uniqueName(folder: DocumentFile, name: String): String {'''
+          assert old in s, "uniqueName insertion point not found"
+          s = s.replace(old, new, 1)
+          p.write_text(s)
+          g = Path("UnverumMobile/app/build.gradle.kts")
+          gradle = g.read_text()
+          assert "versionCode = 47" in gradle and 'versionName = "5.8.5"' in gradle, "unexpected source version"
+          gradle = gradle.replace("versionCode = 47", "versionCode = 48", 1)
+          gradle = gradle.replace('versionName = "5.8.5"', 'versionName = "5.8.6"', 1)
+          g.write_text(gradle)
+          PY
+          grep -q 'sanitizeDownloadName' UnverumMobile/app/src/main/java/com/kdu/unverummobile/ModDownloadService.kt
+          grep -q 'versionCode = 48' UnverumMobile/app/build.gradle.kts
+          grep -q 'versionName = "5.8.6"' UnverumMobile/app/build.gradle.kts
       - name: Build debug APK
         run: gradle -p UnverumMobile clean assembleDebug --no-daemon
 
@@ -102,12 +150,12 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           unzip -t "$APK" | tail -n 2
           mkdir -p release
-          cp "$APK" release/FArchiveZ-5.8.5.apk
+          cp "$APK" release/FArchiveZ-5.8.6.apk
 
       - name: Upload APK only
         uses: actions/upload-artifact@v6
         with:
-          name: FArchiveZ-5.8.5-APK
+          name: FArchiveZ-5.8.6-APK
           path: release/FArchiveZ-5.8.5.apk
           if-no-files-found: error
           compression-level: 0
