@@ -106,8 +106,6 @@ jobs:
           ]
           assert marker in s, "uniqueName marker not found"
           s = s.replace(marker, "\n".join(helper), 1)
-          assert marker in s, "uniqueName marker not found"
-          s = s.replace(marker, "\\n".join(helper), 1)
           p.write_text(s)
           g = Path("UnverumMobile/app/build.gradle.kts")
           gradle = g.read_text()
