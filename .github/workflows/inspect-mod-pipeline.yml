@@ -34,5 +34,9 @@ jobs:
           grep -RniE 'ZipInputStream|ZipEntry|\.pak|\.sig|renameTo|copyTo|mod_P|createTempFile' UnverumMobile/app/src/main/java --include='*.kt' | head -n 300 || true
           echo '=== EXTRACT AND INSTALL FUNCTIONS ==='
           sed -n '2425,2635p' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          echo '=== DOWNLOAD SERVICE ==='
+          cat UnverumMobile/app/src/main/java/com/kdu/unverummobile/ModDownloadService.kt
+          echo '=== GRADLE DEPENDENCIES ==='
+          cat UnverumMobile/app/build.gradle.kts
           echo '=== SOURCE FILES ==='
           find UnverumMobile/app/src/main/java -type f -name '*.kt' -print
