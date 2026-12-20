@@ -71,72 +71,52 @@ jobs:
           from pathlib import Path
           p = Path("UnverumMobile/app/src/main/java/com/kdu/unverummobile/ModDownloadService.kt")
           s = p.read_text()
-          old = '''                    val safeName = originalName.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifBlank { "download_${index + 1}.zip" }
-                    val url = item.optString("url").ifBlank { "https://gamebanana.com/dl/${item.optString("id")}" }'''
-          new = '''                    val safeName = sanitizeDownloadName(originalName, "download_${index + 1}.zip")
-                    var resolvedName = safeName
-                    val url = item.optString("url").ifBlank { "https://gamebanana.com/dl/${item.optString("id")}" }'''
-          assert old in s, "download name block not found"
+          old = '                    val safeName = originalName.replace(Regex("[^A-Za-z0-9._ -]"), "_").ifBlank { "download_${index + 1}.zip" }\n'
+          new = '                    val safeName = sanitizeDownloadName(originalName, "download_${index + 1}.zip")\n                    var resolvedName = safeName\n'
+          assert old in s, "safeName line not found"
           s = s.replace(old, new, 1)
-          old = '''                    val finalName = uniqueName(folder, safeName)
-                    var attempt = 0'''
-          new = '''                    var attempt = 0'''
-          assert old in s, "early finalName block not found"
+          old = '                    val finalName = uniqueName(folder, safeName)\n'
+          assert old in s, "early finalName line not found"
+          s = s.replace(old, '', 1)
+          old = '                            connection.connect()\n'
+          new = '                            connection.connect()\n                            responseDownloadName(connection.getHeaderField("Content-Disposition"), connection.url)?.let { serverName ->\n                                resolvedName = sanitizeDownloadName(serverName, resolvedName)\n                            }\n'
+          assert old in s, "connect line not found"
           s = s.replace(old, new, 1)
-          old = '''                            connection.connect()
-                            val response = connection.responseCode'''
-          new = '''                            connection.connect()
-                            responseDownloadName(connection.getHeaderField("Content-Disposition"), connection.url)?.let { serverName ->
-                                resolvedName = sanitizeDownloadName(serverName, resolvedName)
-                            }
-                            val response = connection.responseCode'''
-          assert old in s, "connection response block not found"
+          old = '                            if (!partial.renameTo(finalName)) throw IOException("Download concluído, mas não foi possível renomear $safeName")'
+          new = '                            val finalName = uniqueName(folder, resolvedName)\n                            if (!partial.renameTo(finalName)) throw IOException("Download concluído, mas não foi possível renomear $resolvedName")'
+          assert old in s, "rename line not found"
           s = s.replace(old, new, 1)
-          old = '''                            if (total > 0L && partial.length() != total) throw IOException("Download incompleto: ${partial.length()} de $total bytes.")
-                            if (!partial.renameTo(finalName)) throw IOException("Download concluído, mas não foi possível renomear $safeName")'''
-          new = '''                            if (total > 0L && partial.length() != total) throw IOException("Download incompleto: ${partial.length()} de $total bytes.")
-                            val finalName = uniqueName(folder, resolvedName)
-                            if (!partial.renameTo(finalName)) throw IOException("Download concluído, mas não foi possível renomear $resolvedName")'''
-          assert old in s, "download finalization block not found"
-          s = s.replace(old, new, 1)
-          old = '''    private fun uniqueName(folder: DocumentFile, name: String): String {'''
-          new = '''    private fun sanitizeDownloadName(value: String, fallback: String): String {
-        val leaf = value.replace('\\', '/').substringAfterLast('/')
-        val cleaned = leaf.filterNot { Character.isISOControl(it) }
-            .replace(Regex("""[<>:"|?*]"""), "_")
-            .trim().trim('.')
-        return cleaned.ifBlank { fallback }
-    }
-
-    private fun responseDownloadName(disposition: String?, responseUrl: URL): String? {
-        val header = disposition.orEmpty()
-        val extended = Regex("""filename\*\s*=\s*(?:UTF-8'')?([^;]+)""", RegexOption.IGNORE_CASE)
-            .find(header)?.groupValues?.get(1)?.trim()?.trim('"')
-        val regular = Regex("""filename\s*=\s*"?([^";]+)"?""", RegexOption.IGNORE_CASE)
-            .find(header)?.groupValues?.get(1)?.trim()?.trim('"')
-        val fromHeader = extended?.let { Uri.decode(it) } ?: regular
-        val candidate = fromHeader?.takeIf { it.isNotBlank() }
-            ?: Uri.decode(responseUrl.path.substringAfterLast('/'))
-        return candidate.takeIf { name ->
-            listOf(".zip", ".rar", ".7z").any { name.endsWith(it, true) }
-        }
-    }
-
-    private fun uniqueName(folder: DocumentFile, name: String): String {
-          '''
-          assert old in s, "uniqueName insertion point not found"
-          s = s.replace(old, new, 1)
+          marker = '    private fun uniqueName(folder: DocumentFile, name: String): String {'
+          helper = [
+              '    private fun sanitizeDownloadName(value: String, fallback: String): String {',
+              "        val leaf = value.replace('\\\\', '/').substringAfterLast('/')",
+              "        val cleaned = leaf.filterNot { Character.isISOControl(it) || it in charArrayOf('<', '>', '"', ':', '|', '?', '*') }.trim().trim('.')",
+              '        return cleaned.ifBlank { fallback }',
+              '    }',
+              '',
+              '    private fun responseDownloadName(disposition: String?, responseUrl: URL): String? {',
+              '        val parts = disposition.orEmpty().split(\';\').map { it.trim() }',
+              '        val extended = parts.firstOrNull { it.startsWith("filename*=", true) }?.substringAfter(\'=\')?.trim()?.removeSurrounding("\\\"")?.substringAfter("UTF-8\\'\\'")?.let { Uri.decode(it) }',
+              '        val regular = parts.firstOrNull { it.startsWith("filename=", true) }?.substringAfter(\'=\')?.trim()?.removeSurrounding("\\\"")',
+              '        val candidate = extended ?: regular ?: Uri.decode(responseUrl.path.substringAfterLast(\'/\'))',
+              '        return candidate.takeIf { name -> listOf(".zip", ".rar", ".7z").any { name.endsWith(it, true) } }',
+              '    }',
+              '',
+              marker
+          ]
+          assert marker in s, "uniqueName marker not found"
+          s = s.replace(marker, "\\n".join(helper), 1)
           p.write_text(s)
           g = Path("UnverumMobile/app/build.gradle.kts")
           gradle = g.read_text()
-          assert "versionCode = 47" in gradle and 'versionName = "5.8.5"' in gradle, "unexpected source version"
-          gradle = gradle.replace("versionCode = 47", "versionCode = 48", 1)
-          gradle = gradle.replace('versionName = "5.8.5"', 'versionName = "5.8.6"', 1)
+          assert "versionCode = 47" in gradle and 'versionName = "5.8.5"' in gradle
+          gradle = gradle.replace("versionCode = 47", "versionCode = 48", 1).replace('versionName = "5.8.5"', 'versionName = "5.8.6"', 1)
           g.write_text(gradle)
           PY
           grep -q 'sanitizeDownloadName' UnverumMobile/app/src/main/java/com/kdu/unverummobile/ModDownloadService.kt
           grep -q 'versionCode = 48' UnverumMobile/app/build.gradle.kts
           grep -q 'versionName = "5.8.6"' UnverumMobile/app/build.gradle.kts
+
       - name: Build debug APK
         run: gradle -p UnverumMobile clean assembleDebug --no-daemon
 
