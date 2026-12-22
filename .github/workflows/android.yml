@@ -213,9 +213,23 @@ jobs:
           PY
           echo "FARCHIVEZ_KEYSTORE_FILE=$RUNNER_TEMP/farchivez-release.jks" >> "$GITHUB_ENV"
 
+      - name: Preserve exact 5.8.9 source snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          zip -qr release/FArchiveZ-5.8.9-source.zip UnverumMobile -x '*/build/*' '*/.gradle/*'
+
+      - name: Upload exact source snapshot
+        uses: actions/upload-artifact@v6
+        with:
+          name: FArchiveZ-5.8.9-source
+          path: release/FArchiveZ-5.8.9-source.zip
+          if-no-files-found: error
+          compression-level: 0
+
       - name: Build signed release APK
         env:
-          FARCHIVEZ_KEYSTORE_FILE: ${{ env.FARCHIVEZ_KEYSTORE_FILE }}
           FARCHIVEZ_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           FARCHIVEZ_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           FARCHIVEZ_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
