@@ -241,5 +241,3 @@ jobs:
           path: release/FArchiveZ-5.8.9.apk
           if-no-files-found: error
           compression-level: 0
-          if-no-files-found: error
-          compression-level: 0
