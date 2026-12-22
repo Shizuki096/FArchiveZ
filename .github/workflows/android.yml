@@ -1,4 +1,4 @@
-name: Build FArchiveZ 5.9.0 APK
+name: Build FArchiveZ 5.9.1 APK
 
 on:
   workflow_dispatch:
@@ -11,13 +11,14 @@ on:
       - '.github/patches/FArchiveZ-5.8.8-vgm-fix.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.9.0-autoscan.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.9.1-vgm-native.patch.gz.b64'
+      - '.github/patches/FArchiveZ-5.9.1-vgm-search.patch.gz.b64'
       - '.github/workflows/android.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: farchivez-5-9-0-${{ github.ref }}
+  group: farchivez-5-9-1-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -244,17 +245,39 @@ jobs:
           grep -q 'fetchVgmModDetailsFromWebView' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
           grep -q 'Cartões nativos' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt || grep -q 'cartões nativos' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
 
-      - name: Preserve exact 5.9.0 source snapshot
+      - name: Complete VGM search pagination and native results
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d .github/patches/FArchiveZ-5.9.1-vgm-search.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.9.1-vgm-search.patch
+          patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.9.1-vgm-search.patch
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("UnverumMobile/app/build.gradle.kts")
+          s = p.read_text()
+          assert "versionCode = 52" in s and 'versionName = "5.9.0"' in s
+          s = s.replace("versionCode = 52", "versionCode = 53", 1)
+          s = s.replace('versionName = "5.9.0"', 'versionName = "5.9.1"', 1)
+          p.write_text(s)
+          PY
+          grep -q 'versionCode = 53' UnverumMobile/app/build.gradle.kts
+          grep -q 'versionName = "5.9.1"' UnverumMobile/app/build.gradle.kts
+          grep -q 'maxPages = 40' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          grep -q 'maxResults = 1200' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          grep -q 'window.scrollTo(0,document.body.scrollHeight)' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          grep -q 'hidden 1dp transport surface' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+
+      - name: Preserve exact 5.9.1 source snapshot
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release
-          zip -qr release/FArchiveZ-5.9.0-source.zip UnverumMobile -x '*/build/*' '*/.gradle/*'
+          zip -qr release/FArchiveZ-5.9.1-source.zip UnverumMobile -x '*/build/*' '*/.gradle/*'
 
       - name: Upload exact source snapshot
         uses: actions/upload-artifact@v6
         with:
-          name: FArchiveZ-5.9.0-source
+          name: FArchiveZ-5.9.1-source
           path: release/FArchiveZ-5.9.0-source.zip
           if-no-files-found: error
           compression-level: 0
@@ -277,12 +300,12 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           unzip -t "$APK" | tail -n 2
           mkdir -p release
-          cp "$APK" release/FArchiveZ-5.9.0.apk
+          cp "$APK" release/FArchiveZ-5.9.1.apk
 
       - name: Upload APK only
         uses: actions/upload-artifact@v6
         with:
-          name: FArchiveZ-5.9.0-APK
+          name: FArchiveZ-5.9.1-APK
           path: release/FArchiveZ-5.9.0.apk
           if-no-files-found: error
           compression-level: 0
