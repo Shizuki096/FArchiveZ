@@ -1,4 +1,4 @@
-name: Build FArchiveZ 5.8.7 APK
+name: Build FArchiveZ 5.8.8 APK
 
 on:
   workflow_dispatch:
@@ -8,13 +8,14 @@ on:
       - '.github/patches/FArchiveZ-5.8.4-fix.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.8.5-fix.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.8.7-fix.patch.gz.b64'
+      - '.github/patches/FArchiveZ-5.8.8-vgm-fix.patch.gz.b64'
       - '.github/workflows/android.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: farchivez-5-8-7-${{ github.ref }}
+  group: farchivez-5-8-8-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -55,6 +56,7 @@ jobs:
           test -s .github/patches/FArchiveZ-5.8.4-fix.patch.gz.b64
           test -s .github/patches/FArchiveZ-5.8.5-fix.patch.gz.b64
           test -s .github/patches/FArchiveZ-5.8.7-fix.patch.gz.b64
+          test -s .github/patches/FArchiveZ-5.8.8-vgm-fix.patch.gz.b64
           unzip -t FArchiveZ-5.8.3-source.zip | tail -n 2
           unzip -q -o FArchiveZ-5.8.3-source.zip -d .
           base64 -d .github/patches/FArchiveZ-5.8.4-fix.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.8.4-fix.patch
@@ -138,15 +140,25 @@ jobs:
           grep -q 'versionName = "5.8.7"' UnverumMobile/app/build.gradle.kts
           grep -q 'val relativeBase' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
 
-      - name: Export patched Kotlin sources for diagnosis
-        uses: actions/upload-artifact@v6
-        with:
-          name: FArchiveZ-5.8.7-source-diagnostic
-          path: |
-            UnverumMobile/app/src/main/java/**/*.kt
-            UnverumMobile/app/build.gradle.kts
-          if-no-files-found: error
-          compression-level: 0
+      - name: Restore VGM catalog and embedded download redirects
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d .github/patches/FArchiveZ-5.8.8-vgm-fix.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.8.8-vgm-fix.patch
+          patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.8.8-vgm-fix.patch
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("UnverumMobile/app/build.gradle.kts")
+          s = p.read_text()
+          assert "versionCode = 49" in s and 'versionName = "5.8.7"' in s
+          s = s.replace("versionCode = 49", "versionCode = 50", 1)
+          s = s.replace('versionName = "5.8.7"', 'versionName = "5.8.8"', 1)
+          p.write_text(s)
+          PY
+          grep -q 'versionCode = 50' UnverumMobile/app/build.gradle.kts
+          grep -q 'versionName = "5.8.8"' UnverumMobile/app/build.gradle.kts
+          grep -q 'fetchVgmMods(hubQuery.value)' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          grep -q 'CONTINUAR NO NAVEGADOR INTEGRADO' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
 
       - name: Build debug APK
         run: gradle -p UnverumMobile clean assembleDebug --no-daemon
@@ -162,12 +174,12 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
           unzip -t "$APK" | tail -n 2
           mkdir -p release
-          cp "$APK" release/FArchiveZ-5.8.7.apk
+          cp "$APK" release/FArchiveZ-5.8.8.apk
 
       - name: Upload APK only
         uses: actions/upload-artifact@v6
         with:
-          name: FArchiveZ-5.8.7-APK
+          name: FArchiveZ-5.8.8-APK
           path: release/FArchiveZ-5.8.7.apk
           if-no-files-found: error
           compression-level: 0
