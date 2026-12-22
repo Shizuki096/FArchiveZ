@@ -10,6 +10,7 @@ on:
       - '.github/patches/FArchiveZ-5.8.7-fix.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.8.8-vgm-fix.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.9.0-autoscan.patch.gz.b64'
+      - '.github/patches/FArchiveZ-5.9.1-vgm-native.patch.gz.b64'
       - '.github/workflows/android.yml'
 
 permissions:
@@ -232,6 +233,16 @@ jobs:
           grep -q 'versionCode = 52' UnverumMobile/app/build.gradle.kts
           grep -q 'versionName = "5.9.0"' UnverumMobile/app/build.gradle.kts
           grep -q 'Read-only scan' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+
+      - name: Integrate VideoGameMods into native catalog
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d .github/patches/FArchiveZ-5.9.1-vgm-native.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.9.1-vgm-native.patch
+          patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.9.1-vgm-native.patch
+          grep -q 'fetchVgmModsFromWebView' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          grep -q 'fetchVgmModDetailsFromWebView' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          grep -q 'Cartões nativos' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt || grep -q 'cartões nativos' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
 
       - name: Preserve exact 5.9.0 source snapshot
         shell: bash
