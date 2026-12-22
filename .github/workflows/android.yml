@@ -1,4 +1,4 @@
-name: Build FArchiveZ 5.9.5 APK
+name: Build FArchiveZ 5.9.6 APK
 
 on:
   workflow_dispatch:
@@ -16,13 +16,14 @@ on:
       - '.github/patches/FArchiveZ-5.9.3-vgm-modal.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.9.4-native-vgm.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.9.5-vgm-session.patch.gz.b64'
+      - '.github/patches/FArchiveZ-5.9.6-folder-identity.patch.gz.b64'
       - '.github/workflows/android.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: farchivez-5-9-5-${{ github.ref }}
+  group: farchivez-5-9-6-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -351,18 +352,39 @@ jobs:
           grep -q 'versionCode = 57' UnverumMobile/app/build.gradle.kts
           grep -q 'versionName = "5.9.5"' UnverumMobile/app/build.gradle.kts
 
+      - name: Use archive folder names as mod identities
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d .github/patches/FArchiveZ-5.9.6-folder-identity.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.9.6-folder-identity.patch
+          patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.9.6-folder-identity.patch
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("UnverumMobile/app/build.gradle.kts")
+          s = p.read_text()
+          assert "versionCode = 57" in s and 'versionName = "5.9.5"' in s
+          s = s.replace("versionCode = 57", "versionCode = 58", 1)
+          s = s.replace('versionName = "5.9.5"', 'versionName = "5.9.6"', 1)
+          p.write_text(s)
+          PY
+          grep -q 'sourceFolder = sourceFolder' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          grep -q 'Conflito de nome:' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          grep -q 'sourceFolder' UnverumMobile/app/src/main/java/com/kdu/unverummobile/StagedQueueStore.kt
+          grep -q 'versionCode = 58' UnverumMobile/app/build.gradle.kts
+          grep -q 'versionName = "5.9.6"' UnverumMobile/app/build.gradle.kts
+
       - name: Preserve exact 5.9.5 source snapshot
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release
-          zip -qr release/FArchiveZ-5.9.5-source.zip UnverumMobile -x '*/build/*' '*/.gradle/*'
+          zip -qr release/FArchiveZ-5.9.6-source.zip UnverumMobile -x '*/build/*' '*/.gradle/*'
 
       - name: Upload exact source snapshot
         uses: actions/upload-artifact@v6
         with:
-          name: FArchiveZ-5.9.5-source
-          path: release/FArchiveZ-5.9.5-source.zip
+          name: FArchiveZ-5.9.6-source
+          path: release/FArchiveZ-5.9.6-source.zip
           if-no-files-found: error
           compression-level: 0
 
@@ -384,12 +406,12 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           unzip -t "$APK" | tail -n 2
           mkdir -p release
-          cp "$APK" release/FArchiveZ-5.9.5.apk
+          cp "$APK" release/FArchiveZ-5.9.6.apk
 
       - name: Upload APK only
         uses: actions/upload-artifact@v6
         with:
-          name: FArchiveZ-5.9.5-APK
-          path: release/FArchiveZ-5.9.5.apk
+          name: FArchiveZ-5.9.6-APK
+          path: release/FArchiveZ-5.9.6.apk
           if-no-files-found: error
           compression-level: 0
