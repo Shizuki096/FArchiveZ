@@ -1,4 +1,4 @@
-name: Build FArchiveZ 5.8.8 APK
+name: Build FArchiveZ 5.8.9 APK
 
 on:
   workflow_dispatch:
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: farchivez-5-8-8-${{ github.ref }}
+  group: farchivez-5-8-9-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -160,26 +160,86 @@ jobs:
           grep -q 'fetchVgmMods(hubQuery.value)' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
           grep -q 'CONTINUAR NO NAVEGADOR INTEGRADO' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
 
-      - name: Build debug APK
-        run: gradle -p UnverumMobile clean assembleDebug --no-daemon
+      - name: Configure permanent APK signing
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" || { echo "::error::Secret KEYSTORE_BASE64 ausente"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "::error::Secret KEYSTORE_PASSWORD ausente"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "::error::Secret KEY_ALIAS ausente"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "::error::Secret KEY_PASSWORD ausente"; exit 1; }
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/farchivez-release.jks"
+          test -s "$RUNNER_TEMP/farchivez-release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/farchivez-release.jks" -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("UnverumMobile/app/build.gradle.kts")
+          s = p.read_text()
+          marker = "android {"
+          assert s.count(marker) == 1, "Bloco android não encontrado de forma única"
+          signing = """android {
+              signingConfigs {
+                  create("release") {
+                      storeFile = file(System.getenv("FARCHIVEZ_KEYSTORE_FILE"))
+                      storePassword = System.getenv("FARCHIVEZ_KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("FARCHIVEZ_KEY_ALIAS")
+                      keyPassword = System.getenv("FARCHIVEZ_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      signingConfig = signingConfigs.getByName("release")
+                      isMinifyEnabled = false
+                  }
+              }
+          """
+          s = s.replace(marker, signing, 1)
+          assert 'create("release")' in s and 'getByName("release")' in s
+          p.write_text(s)
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("UnverumMobile/app/build.gradle.kts")
+          s = p.read_text()
+          assert "versionCode = 50" in s and 'versionName = "5.8.8"' in s
+          s = s.replace("versionCode = 50", "versionCode = 51", 1)
+          s = s.replace('versionName = "5.8.8"', 'versionName = "5.8.9"', 1)
+          p.write_text(s)
+          PY
+          echo "FARCHIVEZ_KEYSTORE_FILE=$RUNNER_TEMP/farchivez-release.jks" >> "$GITHUB_ENV"
 
-      - name: Verify APK
+      - name: Build signed release APK
+        env:
+          FARCHIVEZ_KEYSTORE_FILE: ${{ env.FARCHIVEZ_KEYSTORE_FILE }}
+          FARCHIVEZ_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          FARCHIVEZ_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          FARCHIVEZ_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle -p UnverumMobile clean assembleRelease --no-daemon
+
+      - name: Verify signed APK
         shell: bash
         run: |
           set -euo pipefail
-          APK="UnverumMobile/app/build/outputs/apk/debug/app-debug.apk"
+          APK="UnverumMobile/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -q "package: name='com.kdu.unverummobile'"
           "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -v 4 "$APK"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           unzip -t "$APK" | tail -n 2
           mkdir -p release
-          cp "$APK" release/FArchiveZ-5.8.8.apk
+          cp "$APK" release/FArchiveZ-5.8.9.apk
 
       - name: Upload APK only
         uses: actions/upload-artifact@v6
         with:
-          name: FArchiveZ-5.8.8-APK
-          path: release/FArchiveZ-5.8.8.apk
+          name: FArchiveZ-5.8.9-APK
+          path: release/FArchiveZ-5.8.9.apk
+          if-no-files-found: error
+          compression-level: 0
           if-no-files-found: error
           compression-level: 0
