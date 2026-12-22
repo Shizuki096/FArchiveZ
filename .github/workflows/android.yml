@@ -1,4 +1,4 @@
-name: Build FArchiveZ 5.9.4 APK
+name: Build FArchiveZ 5.9.5 APK
 
 on:
   workflow_dispatch:
@@ -15,13 +15,14 @@ on:
       - '.github/patches/FArchiveZ-5.9.2-vgm-fix.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.9.3-vgm-modal.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.9.4-native-vgm.patch.gz.b64'
+      - '.github/patches/FArchiveZ-5.9.5-vgm-session.patch.gz.b64'
       - '.github/workflows/android.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: farchivez-5-9-4-${{ github.ref }}
+  group: farchivez-5-9-5-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -329,17 +330,38 @@ jobs:
           grep -q 'versionCode = 56' UnverumMobile/app/build.gradle.kts
           grep -q 'versionName = "5.9.4"' UnverumMobile/app/build.gradle.kts
 
-      - name: Preserve exact 5.9.4 source snapshot
+      - name: Unify VGM login session and keep native results stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d .github/patches/FArchiveZ-5.9.5-vgm-session.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.9.5-vgm-session.patch
+          patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.9.5-vgm-session.patch
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("UnverumMobile/app/build.gradle.kts")
+          s = p.read_text()
+          assert "versionCode = 56" in s and 'versionName = "5.9.4"' in s
+          s = s.replace("versionCode = 56", "versionCode = 57", 1)
+          s = s.replace('versionName = "5.9.4"', 'versionName = "5.9.5"', 1)
+          p.write_text(s)
+          PY
+          grep -q 'getCookie("https://videogamemods.com")' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          grep -q 'val baseEndpoint = "https://videogamemods.com/komodo-mods/dragon-ball-fighterz/mods"' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          grep -q 'Keep the shared VGM session visible after the search' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+          grep -q 'versionCode = 57' UnverumMobile/app/build.gradle.kts
+          grep -q 'versionName = "5.9.5"' UnverumMobile/app/build.gradle.kts
+
+      - name: Preserve exact 5.9.5 source snapshot
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release
-          zip -qr release/FArchiveZ-5.9.4-source.zip UnverumMobile -x '*/build/*' '*/.gradle/*'
+          zip -qr release/FArchiveZ-5.9.5-source.zip UnverumMobile -x '*/build/*' '*/.gradle/*'
 
       - name: Upload exact source snapshot
         uses: actions/upload-artifact@v6
         with:
-          name: FArchiveZ-5.9.4-source
+          name: FArchiveZ-5.9.5-source
           path: release/FArchiveZ-5.9.4-source.zip
           if-no-files-found: error
           compression-level: 0
@@ -362,12 +384,12 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           unzip -t "$APK" | tail -n 2
           mkdir -p release
-          cp "$APK" release/FArchiveZ-5.9.4.apk
+          cp "$APK" release/FArchiveZ-5.9.5.apk
 
       - name: Upload APK only
         uses: actions/upload-artifact@v6
         with:
-          name: FArchiveZ-5.9.4-APK
+          name: FArchiveZ-5.9.5-APK
           path: release/FArchiveZ-5.9.4.apk
           if-no-files-found: error
           compression-level: 0
