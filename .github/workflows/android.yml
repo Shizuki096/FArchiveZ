@@ -1,4 +1,4 @@
-name: Build FArchiveZ 5.8.9 APK
+name: Build FArchiveZ 5.9.0 APK
 
 on:
   workflow_dispatch:
@@ -9,13 +9,14 @@ on:
       - '.github/patches/FArchiveZ-5.8.5-fix.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.8.7-fix.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.8.8-vgm-fix.patch.gz.b64'
+      - '.github/patches/FArchiveZ-5.9.0-autoscan.patch.gz.b64'
       - '.github/workflows/android.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: farchivez-5-8-9-${{ github.ref }}
+  group: farchivez-5-9-0-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -213,18 +214,37 @@ jobs:
           PY
           echo "FARCHIVEZ_KEYSTORE_FILE=$RUNNER_TEMP/farchivez-release.jks" >> "$GITHUB_ENV"
 
-      - name: Preserve exact 5.8.9 source snapshot
+      - name: Restore read-only automatic folder scanning
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d .github/patches/FArchiveZ-5.9.0-autoscan.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.9.0-autoscan.patch
+          patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.9.0-autoscan.patch
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("UnverumMobile/app/build.gradle.kts")
+          s = p.read_text()
+          assert "versionCode = 51" in s and 'versionName = "5.8.9"' in s
+          s = s.replace("versionCode = 51", "versionCode = 52", 1)
+          s = s.replace('versionName = "5.8.9"', 'versionName = "5.9.0"', 1)
+          p.write_text(s)
+          PY
+          grep -q 'versionCode = 52' UnverumMobile/app/build.gradle.kts
+          grep -q 'versionName = "5.9.0"' UnverumMobile/app/build.gradle.kts
+          grep -q 'Read-only scan' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+
+      - name: Preserve exact 5.9.0 source snapshot
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release
-          zip -qr release/FArchiveZ-5.8.9-source.zip UnverumMobile -x '*/build/*' '*/.gradle/*'
+          zip -qr release/FArchiveZ-5.9.0-source.zip UnverumMobile -x '*/build/*' '*/.gradle/*'
 
       - name: Upload exact source snapshot
         uses: actions/upload-artifact@v6
         with:
-          name: FArchiveZ-5.8.9-source
-          path: release/FArchiveZ-5.8.9-source.zip
+          name: FArchiveZ-5.9.0-source
+          path: release/FArchiveZ-5.9.0-source.zip
           if-no-files-found: error
           compression-level: 0
 
@@ -246,12 +266,12 @@ jobs:
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
           unzip -t "$APK" | tail -n 2
           mkdir -p release
-          cp "$APK" release/FArchiveZ-5.8.9.apk
+          cp "$APK" release/FArchiveZ-5.9.0.apk
 
       - name: Upload APK only
         uses: actions/upload-artifact@v6
         with:
-          name: FArchiveZ-5.8.9-APK
+          name: FArchiveZ-5.9.0-APK
           path: release/FArchiveZ-5.8.9.apk
           if-no-files-found: error
           compression-level: 0
