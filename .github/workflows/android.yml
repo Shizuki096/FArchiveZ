@@ -297,7 +297,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: FArchiveZ-5.9.2-source
-          path: release/FArchiveZ-5.9.1-source.zip
+          path: release/FArchiveZ-5.9.2-source.zip
           if-no-files-found: error
           compression-level: 0
 
@@ -325,6 +325,6 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: FArchiveZ-5.9.2-APK
-          path: release/FArchiveZ-5.9.1.apk
+          path: release/FArchiveZ-5.9.2.apk
           if-no-files-found: error
           compression-level: 0
