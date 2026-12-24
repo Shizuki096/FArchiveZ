@@ -17,6 +17,7 @@ on:
       - '.github/patches/FArchiveZ-5.9.4-native-vgm.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.9.5-vgm-session.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.9.6-folder-identity.patch.gz.b64'
+      - '.github/patches/FArchiveZ-5.9.6-visual.patch.gz.b64'
       - '.github/workflows/android.yml'
 
 permissions:
@@ -372,6 +373,15 @@ jobs:
           grep -q 'sourceFolder' UnverumMobile/app/src/main/java/com/kdu/unverummobile/StagedQueueStore.kt
           grep -q 'versionCode = 58' UnverumMobile/app/build.gradle.kts
           grep -q 'versionName = "5.9.6"' UnverumMobile/app/build.gradle.kts
+
+      - name: Apply cyberpunk Compose visual update
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d .github/patches/FArchiveZ-5.9.6-visual.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.9.6-visual.patch
+          patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.9.6-visual.patch
+          grep -q 'fun CyberDragon' UnverumMobile/app/src/main/java/com/kdu/unverummobile/FArchiveAnimations.kt
+          grep -q 'label = "pageTransition"' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
 
       - name: Preserve exact 5.9.5 source snapshot
         shell: bash
