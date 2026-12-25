@@ -18,6 +18,7 @@ on:
       - '.github/patches/FArchiveZ-5.9.5-vgm-session.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.9.6-folder-identity.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.9.6-visual.patch.gz.b64'
+      - '.github/patches/FArchiveZ-5.9.6-dragon-kamehameha.patch.gz.b64'
       - '.github/workflows/android.yml'
 
 permissions:
@@ -382,6 +383,15 @@ jobs:
           patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.9.6-visual.patch
           grep -q 'fun CyberDragon' UnverumMobile/app/src/main/java/com/kdu/unverummobile/FArchiveAnimations.kt
           grep -q 'label = "pageTransition"' UnverumMobile/app/src/main/java/com/kdu/unverummobile/MainActivity.kt
+
+      - name: Refine dragon reveal and Kamehameha progress
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d .github/patches/FArchiveZ-5.9.6-dragon-kamehameha.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.9.6-dragon-kamehameha.patch
+          patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.9.6-dragon-kamehameha.patch
+          grep -q 'engulfScale' UnverumMobile/app/src/main/java/com/kdu/unverummobile/FArchiveAnimations.kt
+          grep -Fq 'val beamEnd = beamStart + beamLength * beamFraction' UnverumMobile/app/src/main/java/com/kdu/unverummobile/FArchiveAnimations.kt
 
       - name: Preserve exact 5.9.5 source snapshot
         shell: bash
