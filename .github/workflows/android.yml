@@ -19,6 +19,10 @@ on:
       - '.github/patches/FArchiveZ-5.9.6-folder-identity.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.9.6-visual.patch.gz.b64'
       - '.github/patches/FArchiveZ-5.9.6-dragon-kamehameha.patch.gz.b64'
+      - '.github/patches/FArchiveZ-5.9.6-user-gifs.patch.gz.b64'
+      - '.github/assets/farchivez-kamehameha-start.gif'
+      - '.github/assets/farchivez-kamehameha-complete.gif'
+      - '.github/assets/farchivez-summon.gif'
       - '.github/workflows/android.yml'
 
 permissions:
@@ -392,6 +396,20 @@ jobs:
           patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.9.6-dragon-kamehameha.patch
           grep -q 'engulfScale' UnverumMobile/app/src/main/java/com/kdu/unverummobile/FArchiveAnimations.kt
           grep -Fq 'val beamEnd = beamStart + beamLength * beamFraction' UnverumMobile/app/src/main/java/com/kdu/unverummobile/FArchiveAnimations.kt
+
+      - name: Integrate supplied animated GIFs
+        shell: bash
+        run: |
+          set -euo pipefail
+          base64 -d .github/patches/FArchiveZ-5.9.6-user-gifs.patch.gz.b64 | gzip -dc > /tmp/FArchiveZ-5.9.6-user-gifs.patch
+          patch --batch --forward -p1 -d . < /tmp/FArchiveZ-5.9.6-user-gifs.patch
+          mkdir -p UnverumMobile/app/src/main/res/raw
+          cp .github/assets/farchivez-summon.gif UnverumMobile/app/src/main/res/raw/farchivez_summon.gif
+          cp .github/assets/farchivez-kamehameha-start.gif UnverumMobile/app/src/main/res/raw/farchivez_kamehameha_start.gif
+          cp .github/assets/farchivez-kamehameha-complete.gif UnverumMobile/app/src/main/res/raw/farchivez_kamehameha_complete.gif
+          test -s UnverumMobile/app/src/main/res/raw/farchivez_summon.gif
+          test -s UnverumMobile/app/src/main/res/raw/farchivez_kamehameha_start.gif
+          test -s UnverumMobile/app/src/main/res/raw/farchivez_kamehameha_complete.gif
 
       - name: Preserve exact 5.9.5 source snapshot
         shell: bash
